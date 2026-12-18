@@ -5,7 +5,7 @@
  * 이 PDF는 글자가 한 자씩 따로 배치되어 있어서 글자 사이 간격으로 띄어쓰기를 복원합니다.
  * 브라우저 안에서만 동작하며 외부로 아무것도 보내지 않습니다.
  */
-import { PDF_LAYOUT } from './config.js';
+import { PDF_LAYOUT } from './config.js?v=20261218c';
 
 const DATE_RE = /^\d{4}\.\d{1,2}\.\d{1,2}\.?$/;
 const SUB_RE = /^([가-힣]\.|\d+\)|[①-⑳]|※|\*)/;

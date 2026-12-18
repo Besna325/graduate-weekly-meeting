@@ -5,10 +5,10 @@
  * 수식에는 계산 결과도 함께 넣어, 엑셀이 아닌 미리보기에서도 숫자가 보이게 합니다.
  * 다음 주에 이 파일을 "전주 엑셀"로 다시 올리면 그대로 이어받을 수 있습니다.
  */
-import { NATIONAL_KINDS, NATIONAL_ORDER, MONTHS } from './config.js';
+import { NATIONAL_KINDS, NATIONAL_ORDER, MONTHS } from './config.js?v=20261218c';
 import {
   sortGeneral, sortNational, summarize, rate, generalCounts, indicatorText, indicatorSummary, compareWithPrev,
-} from './model.js';
+} from './model.js?v=20261218c';
 
 const NAVY = 'FF1F3864';
 const BLUE_LIGHT = 'FFDCE6F1';

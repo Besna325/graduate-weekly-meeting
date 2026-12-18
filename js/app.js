@@ -5,15 +5,15 @@
 import * as pdfjsLib from '../vendor/pdfjs/pdf.min.mjs';
 import {
   PART_ORDER, NATIONAL_KINDS, NATIONAL_ORDER, NATIONAL_GROUPS, STATUS_OPTIONS, MONTHS,
-} from './config.js';
-import { parsePdfDocument } from './pdf-parser.js';
+} from './config.js?v=20261218c';
+import { parsePdfDocument } from './pdf-parser.js?v=20261218c';
 import {
   buildRows, sortGeneral, sortNational, summarize, generalCounts, rate, carryOver, validate,
   computeIndicators, indicatorText, indicatorSummary, compareWithPrev, newUid, toNumber, groupOf,
-} from './model.js';
-import { readPrevWorkbook } from './prev-excel.js';
-import { buildWorkbook, exportFileName, meetingDateTime } from './export.js';
-import { DEFAULT_INDICATORS, INDICATOR_LINKS, INDICATOR_SOURCE } from './indicator-data.js';
+} from './model.js?v=20261218c';
+import { readPrevWorkbook } from './prev-excel.js?v=20261218c';
+import { buildWorkbook, exportFileName, meetingDateTime } from './export.js?v=20261218c';
+import { DEFAULT_INDICATORS, INDICATOR_LINKS, INDICATOR_SOURCE } from './indicator-data.js?v=20261218c';
 
 /* 성과지표·월별 실적: PDF와 별도로 관리하고, 고친 값은 이 PC 브라우저에만 저장(업무 PDF·엑셀 데이터는 저장하지 않음) */
 const IND_KEY = 'gs-weekly-meeting.indicators.v1';

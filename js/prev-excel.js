@@ -5,7 +5,7 @@
  * PDF에 없는 값(담당·운영방법·진행상태·사업명·성과지표 목표·월별 실적)을 이어받고,
  * 전주 대비 비교의 기준값으로 씁니다. 파일은 브라우저 메모리에서만 읽습니다.
  */
-import { summarize } from './model.js';
+import { summarize } from './model.js?v=20261218c';
 
 const findSheet = (wb, key) => wb.worksheets.find((ws) => ws.name.replace(/\s/g, '').includes(key.replace(/\s/g, '')));
 

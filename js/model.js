@@ -4,7 +4,7 @@
  */
 import {
   PART_ORDER, PART_RULES, TARGET_MAP, NATIONAL_KINDS, NATIONAL_ORDER, NATIONAL_GROUPS,
-} from './config.js';
+} from './config.js?v=20261218c';
 
 let uidSeq = 0;
 export const newUid = (p = 'r') => `${p}${++uidSeq}`;
