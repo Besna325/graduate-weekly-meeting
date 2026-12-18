@@ -13,6 +13,24 @@ import {
 } from './model.js';
 import { readPrevWorkbook } from './prev-excel.js';
 import { buildWorkbook, exportFileName, meetingDateTime } from './export.js';
+import { DEFAULT_INDICATORS, INDICATOR_LINKS, INDICATOR_SOURCE } from './indicator-data.js';
+
+/* 성과지표·월별 실적: PDF와 별도로 관리하고, 고친 값은 이 PC 브라우저에만 저장(업무 PDF·엑셀 데이터는 저장하지 않음) */
+const IND_KEY = 'gs-weekly-meeting.indicators.v1';
+function loadIndicators() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(IND_KEY) || 'null');
+    if (Array.isArray(saved) && saved.length) return { list: saved, saved: true };
+  } catch (e) { /* 저장값이 깨졌으면 기본값 사용 */ }
+  return { list: structuredClone(DEFAULT_INDICATORS), saved: false };
+}
+function saveIndicators() {
+  try {
+    const slim = state.indicators.map(({ actual, rate: r, state: st, monthlyState, ...rest }) => rest);
+    localStorage.setItem(IND_KEY, JSON.stringify(slim));
+    state.indicatorsSaved = true;
+  } catch (e) { toast('성과지표를 브라우저에 저장하지 못했습니다.'); }
+}
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 const PDF_OPTS = { cMapUrl: new URL('../vendor/pdfjs/cmaps/', import.meta.url).href, cMapPacked: true, isEvalSupported: false };
@@ -25,7 +43,7 @@ const initialState = () => ({
   general: [], national: [], parseIssues: [],
   manualGeneral: [], manualNational: [],
   edits: {}, deleted: new Set(),
-  prev: null, prevFile: null, indicators: [],
+  prev: null, prevFile: null, indicators: loadIndicators().list, indicatorsSaved: loadIndicators().saved,
   issues: [], confirmed: false, mode: 'edit', tab: 'general', issueLevel: 'all', fontSize: 14,
   confirmArmed: false,
 });
@@ -115,12 +133,11 @@ async function loadPrevExcel(files) {
     const wb = new window.ExcelJS.Workbook();
     await wb.xlsx.load(await f.arrayBuffer());
     state.prev = readPrevWorkbook(wb, f.name);
-    state.indicators = structuredClone(state.prev.indicators);
-    state.prevFile.status = `완료 · 일반 업무 ${state.prev.general.length}건 · 국책 ${Object.keys(state.prev.national).length}건 · 성과지표 ${state.indicators.length}건`;
+    state.prevFile.status = `완료 · 일반 업무 ${state.prev.general.length}건 · 국책 ${Object.keys(state.prev.national).length}건`;
     if (!state.settings.place && state.prev.settings.place) state.settings.place = state.prev.settings.place;
     syncSettingInputs();
   } catch (err) {
-    state.prev = null; state.indicators = [];
+    state.prev = null;
     state.prevFile.status = '오류'; state.prevFile.error = err.message;
   }
   rebuild();
@@ -153,6 +170,7 @@ function rebuild() {
   state.parseIssues = [...fileErrors, ...fileWarnings, ...b.issues];
   if (state.prev) state.parseIssues.push(...state.prev.warnings.map((m) => ({ level: 'info', msg: `[전주 엑셀] ${m}` })));
   carryOver(state);
+  for (const n of state.national) n.indicatorIds = INDICATOR_LINKS[n.code] || [];
   for (const r of [...state.general, ...state.national]) {
     const e = state.edits[r.key];
     if (e) Object.assign(r, e);
@@ -216,8 +234,8 @@ function renderIssues() {
 /* ---------------- 탭 ---------------- */
 const TABS = [
   { id: 'general', label: '① 교학팀 주간업무' },
-  { id: 'summary', label: '② 국책사업 종합요약' },
   ...NATIONAL_ORDER.map((k) => ({ id: k, label: NATIONAL_KINDS[k].tab })),
+  { id: 'summary', label: '② 국책사업 종합요약' },
   { id: 'indicators', label: '③ 성과지표' },
   { id: 'monthly', label: '④ 월별 실적' },
   { id: 'sep' },
@@ -393,10 +411,10 @@ function nationalHtml(kind) {
 
 /* ③ */
 function indicatorsHtml() {
-  if (!state.indicators.length) return '<div class="empty">성과지표는 PDF에 없습니다. 전주 회의자료 엑셀을 올리면 목표와 월별 실적을 이어받아 표시합니다.</div>';
+  if (!state.indicators.length) return '<div class="empty">성과지표 데이터가 없습니다.</div>';
   const secTitle = { innov: '▷ 대학혁신지원사업 성과지표', glocal: '▷ 글로컬사업 성과지표', anchor: '▷ 앵커사업 (Ⅰ-②) 전체 성과지표 · 지수 = 세부지표 × 가중치의 합' };
   const isum = indicatorSummary(state.indicators);
-  let html = `<div class="sheet-title"><h3>대학원 국책사업 성과지표 현황 — 종합</h3></div><div class="sheet-sub">${subLine()}</div>
+  let html = `<div class="sheet-title"><h3>대학원 국책사업 성과지표 현황 — 종합</h3></div><div class="sheet-sub">${subLine()}</div>${indicatorToolbar('목표·지표명·단위·가중치는 이 화면에서, 월별 실적은 ④ 월별 실적 탭에서 고칩니다.')}
     <div class="table-wrap" style="margin-bottom:16px"><table class="sheet"><thead><tr><th>구분</th><th>지표 수</th><th>달성·초과달성</th><th>진행중</th><th>착수전</th><th>평균 달성률</th></tr></thead><tbody>
     ${['innov', 'glocal', 'anchor'].map((k) => `<tr><td class="left">${NATIONAL_KINDS[k].summaryLabel}</td><td>${isum[k].count}</td><td>${isum[k].achieved}</td><td>${isum[k].ongoing}</td><td>${isum[k].notStarted}</td><td>${pct(isum[k].avgRate)}</td></tr>`).join('')}
     </tbody></table></div>`;
@@ -407,24 +425,33 @@ function indicatorsHtml() {
       <th>${sec === 'anchor' ? '지표 묶음 (지수)' : '사업명'}</th><th>성과지표</th><th>실적(④ 자동)</th><th>목표</th><th>단위</th><th>달성률</th><th>지표 상태</th>${sec === 'anchor' ? '<th>가중치</th><th>연계 과제</th>' : ''}</tr></thead><tbody>
       ${list.map((i) => `<tr class="${i.type === '지수' ? 'index-row' : ''}">
         <td class="left">${i.type === '지수' ? esc(i.name) : esc(sec === 'anchor' ? '' : i.group)}</td>
-        <td class="left">${esc(i.type === '지수' ? i.formulaDesc : i.name)}</td>
+        ${i.type === '지수' || !editable() ? `<td class="left">${esc(i.type === '지수' ? i.formulaDesc : i.name)}</td>` : `<td class="left" contenteditable="true" data-k="i" data-uid="${i.id}" data-f="name">${esc(i.name)}</td>`}
         <td class="num">${fmtNum(i.actual)}</td>
         ${i.type === '지수' || !editable() ? `<td class="num">${fmtNum(i.target)}</td>` : `<td class="num"><input class="cell" data-k="i" data-uid="${i.id}" data-f="target" value="${i.target ?? ''}"></td>`}
-        <td>${esc(i.unit)}</td><td class="num">${pct(i.rate)}</td><td>${stateBadge(i.state)}</td>
-        ${sec === 'anchor' ? `<td>${i.weight ?? ''}${i.factor !== 1 && i.factor !== null && i.type !== '지수' ? ` (환산 ${i.factor})` : ''}</td><td class="left">${esc(i.links || '')}</td>` : ''}
+        ${i.type === '지수' || !editable() ? `<td>${esc(i.unit)}</td>` : `<td><input class="cell" style="width:48px" data-k="i" data-uid="${i.id}" data-f="unit" value="${esc(i.unit)}"></td>`}<td class="num">${pct(i.rate)}</td><td>${stateBadge(i.state)}</td>
+        ${sec === 'anchor' ? `<td>${i.type !== '지수' && editable() ? `<input class="cell" style="width:56px" data-k="i" data-uid="${i.id}" data-f="weight" value="${i.weight ?? ''}">` : (i.weight ?? '')}${i.factor !== 1 && i.factor !== null && i.type !== '지수' ? ` (환산 ${i.factor})` : ''}</td><td class="left">${esc(i.links || '')}</td>` : ''}
       </tr>`).join('')}</tbody></table></div>`;
   }
   return html;
+}
+function indicatorToolbar(note) {
+  return `<div class="hint" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span class="badge info">PDF 업로드와 별도로 관리</span>
+    <span>${esc(note)} 고친 값은 이 PC 브라우저에 자동 저장되어 PDF를 새로 올리거나 "데이터 초기화"를 해도 유지됩니다.
+    (기본값: ${esc(INDICATOR_SOURCE)}${state.indicatorsSaved ? ' · 이 PC에서 고친 값 사용 중' : ''})</span>
+    ${editable() ? '<button class="btn small edit-only" data-act="resetIndicators">엑셀 원본 값으로 되돌리기</button>' : ''}
+  </div>`;
 }
 const fmtNum = (v) => (v === null || v === undefined ? '' : Number.isInteger(v) ? v.toLocaleString('ko-KR') : Number(v.toFixed(2)).toLocaleString('ko-KR'));
 const stateBadge = (s) => `<span class="badge ${s === '달성' || s === '초과달성' ? 'ok' : s === '진행중' ? 'info' : 'warn'}">${esc(s || '')}</span>`;
 
 /* ④ */
 function monthlyHtml() {
-  if (!state.indicators.length) return '<div class="empty">전주 회의자료 엑셀을 올리면 월별 실적을 이어받아 입력할 수 있습니다.</div>';
+  if (!state.indicators.length) return '<div class="empty">성과지표 데이터가 없습니다.</div>';
   const list = state.indicators.filter((i) => i.type !== '지수');
   return `<div class="sheet-title"><h3>대학원 국책사업 성과지표 — 월별 달성 현황</h3></div>
     <div class="sheet-sub">${subLine()} · 2026학년도(2026.3~2027.2) · 노란 칸에 월별 실적을 입력하면 누적 실적과 달성률이 자동 계산됩니다.</div>
+    ${indicatorToolbar('월별 숫자는 매주 지우지 않고 계속 쌓입니다.')}
     <div class="table-wrap"><table class="sheet"><thead><tr><th>사업</th><th>사업명 / 지표 묶음</th><th>성과지표</th><th>단위</th><th>집계방식</th><th>연간 목표</th><th>누적 실적</th><th>달성률</th>${MONTHS.map((m) => `<th>${m}</th>`).join('')}<th>상태</th></tr></thead><tbody>
     ${list.map((i) => { const parent = i.parent ? state.indicators.find((p) => p.id === i.parent) : null; return `<tr>
       <td>${esc(NATIONAL_KINDS[i.section].summaryLabel)}</td><td class="left">${esc(parent ? parent.name : i.group)}</td><td class="left">${esc(i.name)}</td><td>${esc(i.unit)}</td>
@@ -483,6 +510,8 @@ function applyEdit(el) {
   if (k === 'i') {
     if (f === 'agg') row.agg = v;
     else if (f === 'target') row.target = toNumber(v);
+    else if (f === 'weight') row.weight = toNumber(v);
+    else if (f === 'name' || f === 'unit') row[f] = v.trim();
     else if (/^m\d+$/.test(f)) { const n = v.trim() === '' ? null : Number(v.replace(/,/g, '')); row.months[Number(f.slice(1))] = Number.isFinite(n) ? n : null; }
   } else {
     if (['budget', 'spent'].includes(f)) v = toNumber(v);
@@ -492,6 +521,7 @@ function applyEdit(el) {
     if (f === 'code' && row.kind) row.group = groupOf(row.kind, v);
     state.edits[row.key] = { ...(state.edits[row.key] || {}), [f]: v };
   }
+  if (k === 'i') { computeIndicators(state.indicators, state.national); saveIndicators(); }
   state.confirmed = false;
   refresh();
 }
@@ -592,8 +622,8 @@ function printDoc() {
 
 function resetAll() {
   for (const f of state.files) if (f.doc) f.doc.destroy();
-  const keepMode = state.mode;
-  state = initialState(); state.mode = keepMode;
+  const keep = { mode: state.mode, indicators: state.indicators, indicatorsSaved: state.indicatorsSaved };
+  state = initialState(); Object.assign(state, keep);
   $('#reviewCheck').checked = false;
   syncSettingInputs();
   rebuild();
@@ -625,7 +655,13 @@ function bindEvents() {
     const act = t.dataset.act;
     if (act === 'remove') removePdf(t.dataset.id);
     if (act === 'replace') { replaceTarget = t.dataset.id; $('#pdfReplaceInput').click(); }
-    if (act === 'removePrev') { state.prev = null; state.prevFile = null; state.indicators = []; rebuild(); }
+    if (act === 'removePrev') { state.prev = null; state.prevFile = null; rebuild(); }
+    if (act === 'resetIndicators') {
+      if (!t.dataset.armed) { t.dataset.armed = '1'; t.textContent = '이 PC에서 고친 값이 사라집니다. 한 번 더 누르기'; setTimeout(() => { delete t.dataset.armed; t.textContent = '엑셀 원본 값으로 되돌리기'; }, 4000); return; }
+      localStorage.removeItem(IND_KEY);
+      state.indicators = structuredClone(DEFAULT_INDICATORS); state.indicatorsSaved = false;
+      refresh(); toast('성과지표·월별 실적을 엑셀 원본 값으로 되돌렸습니다.');
+    }
     if (act === 'addGeneral') addGeneral();
     if (act === 'addNational') addNational(t.dataset.kind);
     if (act === 'delRow') deleteRow(t.dataset.uid);

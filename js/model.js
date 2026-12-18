@@ -305,7 +305,6 @@ export function carryOver(state) {
     if (!p) continue;
     for (const f of ['owner', 'method', 'status']) if (!n[f] && p[f]) { n[f] = p[f]; n.carried[f] = true; }
     if (p.name) { n.pdfName = n.name; n.name = p.name; n.carried.name = true; }
-    if (p.indicatorIds) n.indicatorIds = p.indicatorIds;
   }
 }
 
